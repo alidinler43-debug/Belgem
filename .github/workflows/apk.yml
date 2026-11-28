@@ -1,0 +1,61 @@
+name: APK ve Windows oluştur
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Paketi aç ve APK derle
+        run: |
+          unzip -o -q Belgem.zip -d proje
+          bash proje/derle-android.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: cikti/Belgem.apk
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Paketi aç ve Windows kurulumunu derle
+        shell: pwsh
+        run: |
+          Expand-Archive -Path Belgem.zip -DestinationPath proje -Force
+          ./proje/derle-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: cikti/Belgem-Kurulum.exe
+
+  yayinla:
+    needs: [android, windows]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: cikti
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Belgem ${{ github.run_number }}
+          files: cikti/*
+          fail_on_unmatched_files: false
