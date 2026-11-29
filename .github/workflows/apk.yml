@@ -6,11 +6,24 @@ on:
 permissions:
   contents: write
 
+# Hangi paket derlenir? Depoya EN SON yüklenen .zip dosyası, adı ne olursa olsun
+# (Belgem.zip, "Belgem (3).zip", Analiz.zip ...). Telefon/tablet aynı adlı dosyayı
+# ikinci kez indirince adına (1), (2) ekliyor; artık bu derlemeyi bozmaz.
+
 jobs:
   android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: En son yuklenen paketi bul
+        shell: bash
+        run: |
+          PAKET=$(git ls-files -z -- '*.zip' | while IFS= read -r -d '' f; do printf '%s\t%s\n' "$(git log -1 --format=%ct -- "$f")" "$f"; done | sort -n | tail -n 1 | cut -f2-)
+          if [ -z "$PAKET" ]; then echo "Depoda .zip paketi yok"; exit 1; fi
+          echo "Derlenen paket: $PAKET"
+          echo "PAKET=$PAKET" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -20,7 +33,7 @@ jobs:
           gradle-version: '8.9'
       - name: Paketi aç ve APK derle
         run: |
-          unzip -o -q Belgem.zip -d proje
+          unzip -o -q "$PAKET" -d proje
           bash proje/derle-android.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -31,13 +44,22 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: En son yuklenen paketi bul
+        shell: bash
+        run: |
+          PAKET=$(git ls-files -z -- '*.zip' | while IFS= read -r -d '' f; do printf '%s\t%s\n' "$(git log -1 --format=%ct -- "$f")" "$f"; done | sort -n | tail -n 1 | cut -f2-)
+          if [ -z "$PAKET" ]; then echo "Depoda .zip paketi yok"; exit 1; fi
+          echo "Derlenen paket: $PAKET"
+          echo "PAKET=$PAKET" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
       - name: Paketi aç ve Windows kurulumunu derle
         shell: pwsh
         run: |
-          Expand-Archive -Path Belgem.zip -DestinationPath proje -Force
+          Expand-Archive -LiteralPath $env:PAKET -DestinationPath proje -Force
           ./proje/derle-windows.ps1
       - uses: actions/upload-artifact@v4
         with:
@@ -56,6 +78,6 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
-          name: Belgem ${{ github.run_number }}
+          name: Analiz ${{ github.run_number }}
           files: cikti/*
           fail_on_unmatched_files: false
